@@ -1,0 +1,14 @@
+/target
+**/*.rs.bk
+.DS_Store
+
+# IDEs
+.idea
+.vscode
+*.swp
+*.swo
+
+# Project specific
+*.db
+*.log
+iroh-data/

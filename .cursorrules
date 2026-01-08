@@ -1,0 +1,54 @@
+# Project Rules & Guidelines
+
+## 1. Technology Stack
+
+* **Language:** Rust (Latest Stable).
+* **Core Network:** `iroh` (Modules: `net`, `docs`, `gossip`, `blobs`).
+* **Web Framework:** `axum` (for Bridge webhooks and Gateway serving).
+* **Async Runtime:** `tokio`.
+* **Serialization:** `serde` with `rmp-serde` (MessagePack) for `iroh-docs` entries; `serde_json` for external webhook ingestion.
+* **Templating:** `askama` (Type-safe, compile-time Jinja-like templates) for the Gateway.
+
+## 2. Coding Standards
+
+* **Error Handling:**
+    * **Strict Ban:** Do not use `.unwrap()` or `.expect()` in production code.
+    * **Pattern:** Use `Result<T, E>` propagation via the `?` operator.
+    * **Crates:** Use `anyhow::Result` for application binaries (Nodes) and `thiserror` for shared library code (`common` crate).
+
+* **Async Hygiene:**
+    * Never perform blocking I/O (std::fs, thread::sleep) in an async context. Use `tokio::fs` or `tokio::task::spawn_blocking`.
+    * Manage background tasks (e.g., Gossip loops) using `tokio_util::task::TaskTracker` or `JoinSet` to ensure graceful shutdown.
+
+* **Documentation:**
+    * All public structs, enums, and functions must have `///` doc comments explaining their role in the P2P topology.
+
+* **Type Safety:**
+    * Avoid stringly-typed programming. Use NewTypes (e.g., `pub struct ExternalId(String)`) to prevent logic errors.
+
+## 3. Security Principles
+
+* **Identity & Auth:**
+    * **Primary Identity:** Always use `iroh::PublicKey` (Ed25519) for identification. Never suggest username/password schemes.
+    * **Middleware Enforcement:** All custom P2P protocols must be wrapped in the `WoTAuthHandler` (Web of Trust) middleware. Connections from peers not present in the local Trust Registry must be rejected immediately (Error 403).
+
+* **Data Integrity:**
+    * **Hashing:** Use `BLAKE3` (via `iroh::Hash`) for all file/blob verification.
+    * **Verified Streaming:** When transferring data, always use `iroh-bytes` verified streaming to ensure the content matches the hash.
+
+* **Ingress Security:**
+    * Bridge Nodes must verify Webhook HMAC signatures *before* processing JSON payloads.
+
+## 4. Architecture Constraints
+
+* **Namespace Separation:**
+    * **Pending DB:** Writable by Bridge Nodes. Contains raw `ContentUpdate` structs.
+    * **Approved DB:** Writable *only* by the User Node (Admin). Readable by Gateway.
+    * **Constraint:** The Gateway Node must strictly act as a consumer. It must never possess the Private Key (Capability) to write to the Approved DB.
+
+* **Stateless Bridges:**
+    * Bridge nodes are disposable. Do not persist payload data to the local OS filesystem.
+    * **Flow:** Webhook -> RAM -> `iroh-blobs` (store) + `iroh-docs` (metadata) -> Gossip Trigger.
+
+* **Local-First Resilience:**
+    * Assume no internet connection is available. Code must handle "offline" states gracefully by queuing operations in `iroh-docs`, relying on eventual consistency (Willow Protocol) when the network restores.
