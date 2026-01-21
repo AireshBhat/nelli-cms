@@ -646,12 +646,20 @@ name = "common"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "bytes",
+ "futures",
  "iroh",
  "iroh-blobs",
  "iroh-docs",
  "iroh-gossip",
+ "num_enum",
+ "postcard",
  "rmp-serde",
  "serde",
+ "thiserror 2.0.17",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]
