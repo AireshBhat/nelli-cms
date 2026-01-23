@@ -20,6 +20,10 @@ num_enum = { workspace = true }
 tokio-util = { workspace = true }
 futures = { workspace = true }
 bytes = { workspace = true }
+# WoT authentication dependencies
+rand = { workspace = true }
+blake3 = { workspace = true }
+trait-variant = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true }

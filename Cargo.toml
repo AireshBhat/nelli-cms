@@ -29,3 +29,7 @@ num_enum = "0.7"
 tokio-util = { version = "0.7", features = ["codec"] }
 futures = "0.3"
 bytes = "1.0"
+# WoT authentication dependencies (Phase 2)
+rand = "0.9"
+blake3 = "1.5"
+trait-variant = "0.1"

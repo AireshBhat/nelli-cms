@@ -646,6 +646,7 @@ name = "common"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "blake3",
  "bytes",
  "futures",
  "iroh",
@@ -654,12 +655,14 @@ dependencies = [
  "iroh-gossip",
  "num_enum",
  "postcard",
+ "rand 0.9.2",
  "rmp-serde",
  "serde",
  "thiserror 2.0.17",
  "tokio",
  "tokio-util",
  "tracing",
+ "trait-variant",
 ]
 
 [[package]]
@@ -4254,6 +4257,17 @@ dependencies = [
  "tracing",
  "tracing-core",
  "tracing-log",
+]
+
+[[package]]
+name = "trait-variant"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "70977707304198400eb4835a78f6a9f928bf41bba420deb8fdb175cd965d77a7"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.114",
 ]
 
 [[package]]

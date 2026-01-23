@@ -107,7 +107,8 @@ impl FrameType {
     /// Returns `FrameTypeError::UnknownFrameType` if the value doesn't map to a known type.
     pub fn from_bytes<B: Buf>(buf: &mut B) -> Result<Self, FrameTypeError> {
         let value = read_varint(buf)?;
-        let value_u32 = u32::try_from(value).map_err(|_| FrameTypeError::UnknownFrameType(value))?;
+        let value_u32 =
+            u32::try_from(value).map_err(|_| FrameTypeError::UnknownFrameType(value))?;
         Self::try_from(value_u32).map_err(|_| FrameTypeError::UnknownFrameType(value))
     }
 
@@ -329,6 +330,29 @@ impl Frame for WotChallenge {
     const TAG: FrameType = FrameType::WotChallenge;
 }
 
+impl WotChallenge {
+    /// Generates a new random challenge using cryptographically secure randomness.
+    pub fn new() -> Self {
+        use rand::RngCore;
+        let mut rng = rand::rng();
+        let mut challenge = [0u8; 16];
+        rng.fill_bytes(&mut challenge);
+        Self { challenge }
+    }
+
+    /// Returns the message that should be signed/verified.
+    ///
+    /// For security, we don't sign the challenge bytes directly. Instead, we derive a
+    /// signing key from the challenge using BLAKE3 with domain separation. This prevents
+    /// a malicious server from obtaining arbitrary 16-byte signatures that could be
+    /// reused in other contexts.
+    ///
+    /// Domain separation string: "nelli wot handshake v1 challenge"
+    pub fn message_to_sign(&self) -> [u8; 32] {
+        blake3::derive_key("nelli wot handshake v1 challenge", &self.challenge)
+    }
+}
+
 /// Client authentication response.
 ///
 /// The client signs the challenge with their private key and sends back
@@ -344,6 +368,51 @@ pub struct WotAuth {
 
 impl Frame for WotAuth {
     const TAG: FrameType = FrameType::WotAuth;
+}
+
+impl WotAuth {
+    /// Creates a new authentication response by signing the challenge.
+    ///
+    /// # Arguments
+    ///
+    /// * `secret_key` - The client's secret key (Ed25519)
+    /// * `challenge` - The challenge received from the server
+    pub fn new(secret_key: &iroh::SecretKey, challenge: &WotChallenge) -> Self {
+        let message = challenge.message_to_sign();
+        let signature = secret_key.sign(&message);
+
+        Self {
+            public_key: secret_key.public().as_bytes().to_vec().try_into().unwrap(),
+            signature: signature.to_bytes().to_vec(),
+        }
+    }
+
+    /// Verifies the signature against the challenge.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(true)` if signature is valid, `Ok(false)` if invalid,
+    /// `Err` if the public key or signature format is invalid.
+    pub fn verify(&self, challenge: &WotChallenge) -> anyhow::Result<bool> {
+        use iroh::PublicKey;
+
+        // Parse public key
+        let public_key = PublicKey::from_bytes(&self.public_key)?;
+
+        // Ensure signature is exactly 64 bytes
+        if self.signature.len() != 64 {
+            return Ok(false);
+        }
+
+        // Parse signature
+        let mut sig_bytes = [0u8; 64];
+        sig_bytes.copy_from_slice(&self.signature);
+        let signature = iroh::Signature::from_bytes(&sig_bytes);
+
+        // Verify signature
+        let message = challenge.message_to_sign();
+        Ok(public_key.verify(&message, &signature).is_ok())
+    }
 }
 
 /// Server confirmation of successful authentication.
@@ -761,10 +830,7 @@ mod tests {
     #[test]
     fn test_peer_announce_roundtrip() {
         let frame = PeerAnnounce {
-            endpoints: vec![
-                "192.168.1.1:8080".to_string(),
-                "[::1]:9000".to_string(),
-            ],
+            endpoints: vec!["192.168.1.1:8080".to_string(), "[::1]:9000".to_string()],
         };
 
         let bytes = serialize_frame(&frame).unwrap();
